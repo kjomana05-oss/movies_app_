@@ -1,10 +1,11 @@
 flutter_native_splash:
-  color: "#121312"
-  image: assets/iamges/logo_splash.png
-  branding: assets/iamges/route_branding.png
-  branding_mode: bottom
+  #color: "#F4F7FF"
+  background_image: assets/images/Splash Screen.png
+  #image: assets/images/splash_screen.png
+  #branding: assets/images/branding.png
+  #branding_bottom_padding: 32
 
   android_12:
     color: "#121312"
-    image: assets/iamges/logo_splash.png
-    branding: assets/iamges/route_branding.png
+    image: assets/images/splash+12.png
+    branding: assets/images/branding_image.png
