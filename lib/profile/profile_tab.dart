@@ -35,6 +35,8 @@ class ProfileTab extends StatelessWidget {
     await FirebaseAuth.instance.signOut();
 
     if (!context.mounted) return;
+    context.read<ProfileCubit>().clearProfile();
+
     Navigator.pushNamedAndRemoveUntil(
       context,
       AppRoutes.loginRouteName,
@@ -49,7 +51,11 @@ class ProfileTab extends StatelessWidget {
 
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
-        String currentAvatar = avatars[state.avatarIndex];
+        final safeIndex =
+        (state.avatarIndex >= 0 && state.avatarIndex < avatars.length)
+            ? state.avatarIndex
+            : 0;
+        String currentAvatar = avatars[safeIndex];
 
         List<Movie> moviesList = state.tabIndex == 0
             ? state.watchList
@@ -138,7 +144,9 @@ class ProfileTab extends StatelessWidget {
                       ),
                       SizedBox(height: height * 0.012),
                       Text(
-                        state.name,
+                        state.isLoadingProfile && state.name.isEmpty
+                            ? 'Loading...'
+                            : state.name,
                         style: const TextStyle(
                           color: AppColor.whiteColor,
                           fontSize: 18,

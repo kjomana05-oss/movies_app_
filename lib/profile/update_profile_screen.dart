@@ -29,6 +29,7 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
   late TextEditingController nameController;
   late TextEditingController phoneController;
   late int selectedAvatar;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -36,7 +37,10 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
     final currentState = context.read<ProfileCubit>().state;
     nameController = TextEditingController(text: currentState.name);
     phoneController = TextEditingController(text: currentState.phone);
-    selectedAvatar = currentState.avatarIndex;
+    selectedAvatar = (currentState.avatarIndex >= 0 &&
+        currentState.avatarIndex < avatars.length)
+        ? currentState.avatarIndex
+        : 0;
   }
 
   @override
@@ -44,6 +48,25 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
     nameController.dispose();
     phoneController.dispose();
     super.dispose();
+  }
+
+  Future<void> _onUpdateData() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
+    try {
+      await context.read<ProfileCubit>().saveProfileChanges(
+        newName: nameController.text,
+        newPhone: phoneController.text,
+        newAvatarIndex: selectedAvatar,
+      );
+      if (!mounted) return;
+      Navigator.pop(context);
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   @override
@@ -81,9 +104,7 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                     ),
                   ),
                 ),
-
                 SizedBox(height: height * 0.025),
-
                 TextField(
                   controller: nameController,
                   style: const TextStyle(color: AppColor.whiteColor),
@@ -102,9 +123,7 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                     ),
                   ),
                 ),
-
                 SizedBox(height: height * 0.015),
-
                 TextField(
                   controller: phoneController,
                   keyboardType: TextInputType.phone,
@@ -124,15 +143,13 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                     ),
                   ),
                 ),
-
                 SizedBox(height: height * 0.015),
 
-                // خيار Reset Password
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: () {
-                      // هنا نقدر نفتح شاشة تغيير الباسورد أو نعرض رسالة
+
                     },
                     child: const Text(
                       'Reset Password',
@@ -140,7 +157,6 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                     ),
                   ),
                 ),
-
                 SizedBox(height: height * 0.01),
                 GridView.builder(
                   shrinkWrap: true,
@@ -181,15 +197,12 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                     );
                   },
                 ),
-
                 SizedBox(height: height * 0.03),
-
                 SizedBox(
                   width: double.infinity,
                   height: height * 0.06,
                   child: ElevatedButton(
-                    onPressed: () {
-                    },
+                    onPressed: () {},
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColor.redColor,
                       foregroundColor: AppColor.whiteColor,
@@ -200,23 +213,13 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                     child: const Text('Delete Account'),
                   ),
                 ),
-
                 SizedBox(height: height * 0.012),
 
-                // زرار Update Data لحفظ التعديلات
                 SizedBox(
                   width: double.infinity,
                   height: height * 0.06,
                   child: ElevatedButton(
-                    onPressed: () {
-                      // بنحدث الأفاتار والاسم والرقم في الكيوبيت
-                      context.read<ProfileCubit>().selectAvatar(selectedAvatar);
-                      context.read<ProfileCubit>().updateProfile(
-                        nameController.text,
-                        phoneController.text,
-                      );
-                      Navigator.pop(context);
-                    },
+                    onPressed: _isSaving ? null : _onUpdateData,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColor.yellowColor,
                       foregroundColor: AppColor.blackColor,
@@ -224,7 +227,13 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text(
+                    child: _isSaving
+                        ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                        : const Text(
                       'Update Data',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),

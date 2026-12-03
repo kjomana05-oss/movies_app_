@@ -1,79 +1,163 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:movies_app_c20/profile/watchlist_prefs.dart';
 
 import '../../models/movies_model.dart';
 import 'profile_state.dart';
 
-// الكيوبيت ده مسؤول عن تغيير بيانات البروفايل وتحديث الواجهة
 class ProfileCubit extends Cubit<ProfileState> {
-  ProfileCubit() : super(const ProfileState()) {
+  ProfileCubit({
+    FirebaseAuth? auth,
+    FirebaseFirestore? firestore,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _firestore = firestore ?? FirebaseFirestore.instance,
+        super(const ProfileState()) {
     loadWatchList();
+    loadUserProfile();
+  }
+
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+  static const int _maxAvatars = 9;
+
+  int _normalizeAvatarIndex(int index) {
+    if (index < 0 || index >= _maxAvatars) return 0;
+    return index;
+  }
+
+  Future<void> loadUserProfile() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            name: '',
+            phone: '',
+            avatarIndex: 0,
+            isLoadingProfile: false,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!isClosed) {
+      emit(state.copyWith(isLoadingProfile: true));
+    }
+
+    try {
+      final doc = await _firestore.collection('users').doc(user.uid).get();
+      final data = doc.data();
+
+      final loadedName = (data?['name'] as String?)?.trim();
+      final loadedPhone = (data?['phone'] as String?)?.trim();
+      final rawAvatar = data?['avatarIndex'];
+      final parsedAvatar = rawAvatar is int
+          ? rawAvatar
+          : int.tryParse('$rawAvatar') ?? 0;
+
+      final fallbackName = (user.displayName?.trim().isNotEmpty == true)
+          ? user.displayName!.trim()
+          : (user.email?.split('@').first ?? 'User');
+
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          name: (loadedName != null && loadedName.isNotEmpty)
+              ? loadedName
+              : fallbackName,
+          phone: loadedPhone ?? '',
+          avatarIndex: _normalizeAvatarIndex(parsedAvatar),
+          isLoadingProfile: false,
+        ),
+      );
+    } catch (_) {
+      if (isClosed) return;
+      final fallbackName = (user.displayName?.trim().isNotEmpty == true)
+          ? user.displayName!.trim()
+          : (user.email?.split('@').first ?? 'User');
+
+      emit(
+        state.copyWith(
+          name: fallbackName,
+          isLoadingProfile: false,
+        ),
+      );
+    }
+  }
+
+  Future<void> saveProfileChanges({
+    required String newName,
+    required String newPhone,
+    required int newAvatarIndex,
+  }) async {
+    final finalName = newName.trim().isEmpty ? state.name : newName.trim();
+    final finalPhone = newPhone.trim().isEmpty ? state.phone : newPhone.trim();
+    final safeAvatar = _normalizeAvatarIndex(newAvatarIndex);
+
+    emit(
+      state.copyWith(
+        name: finalName,
+        phone: finalPhone,
+        avatarIndex: safeAvatar,
+      ),
+    );
+
+    final uid = _auth.currentUser?.uid;
+    if (uid != null) {
+      await _firestore.collection('users').doc(uid).set(
+        {
+          'name': finalName,
+          'phone': finalPhone,
+          'avatarIndex': safeAvatar,
+        },
+        SetOptions(merge: true),
+      );
+    }
+  }
+
+  void clearProfile() {
+    emit(
+      state.copyWith(
+        name: '',
+        phone: '',
+        avatarIndex: 0,
+        tabIndex: 0,
+        history: const [],
+        isLoadingProfile: false,
+      ),
+    );
   }
 
   Future<void> loadWatchList() async {
     final saved = await WatchlistPrefs.load();
     if (isClosed) return;
-    emit(
-      ProfileState(
-        name: state.name,
-        phone: state.phone,
-        avatarIndex: state.avatarIndex,
-        tabIndex: state.tabIndex,
-        watchList: saved,
-        history: state.history,
-      ),
-    );
+    emit(state.copyWith(watchList: saved));
   }
 
-  // بنستخدم الدالة دي عشان نبدل بين تاب Watch List و تاب History
   void changeTab(int index) {
-    emit(
-      ProfileState(
-        name: state.name,
-        phone: state.phone,
-        avatarIndex: state.avatarIndex,
-        tabIndex: index,
-        watchList: state.watchList,
-        history: state.history,
-      ),
-    );
+    emit(state.copyWith(tabIndex: index));
   }
 
-  // بنختار بيها رقم الأفاتار من القائمة
   void selectAvatar(int index) {
-    emit(
-      ProfileState(
-        name: state.name,
-        phone: state.phone,
-        avatarIndex: index,
-        tabIndex: state.tabIndex,
-        watchList: state.watchList,
-        history: state.history,
-      ),
-    );
+    emit(state.copyWith(avatarIndex: _normalizeAvatarIndex(index)));
   }
 
-  // بنحدث بيها الاسم ورقم الموبايل بعد التعديل
   void updateProfile(String newName, String newPhone) {
-    // لو المستخدم ساب الاسم أو الرقم فاضي بنحتفظ بالقيمة القديمة
     final String finalName =
     newName.trim().isEmpty ? state.name : newName.trim();
     final String finalPhone =
     newPhone.trim().isEmpty ? state.phone : newPhone.trim();
 
     emit(
-      ProfileState(
+      state.copyWith(
         name: finalName,
         phone: finalPhone,
-        avatarIndex: state.avatarIndex,
-        tabIndex: state.tabIndex,
-        watchList: state.watchList,
-        history: state.history,
       ),
     );
   }
 
-  // بنضيف الفيلم للمفضلة أو نشيله لو كان متضاف قبل كده
   void toggleWatchList(Movie movie) {
     List<Movie> updatedList = List.from(state.watchList);
     bool isExists = updatedList.any((item) => item.id == movie.id);
@@ -85,34 +169,15 @@ class ProfileCubit extends Cubit<ProfileState> {
     }
 
     WatchlistPrefs.save(updatedList);
-
-    emit(
-      ProfileState(
-        name: state.name,
-        phone: state.phone,
-        avatarIndex: state.avatarIndex,
-        tabIndex: state.tabIndex,
-        watchList: updatedList,
-        history: state.history,
-      ),
-    );
+    emit(state.copyWith(watchList: updatedList));
   }
 
-  // بنسجل الفيلم في الـ History بحيث الأحدث يظهر في الأول
+
   void addToHistory(Movie movie) {
     List<Movie> updatedHistory = List.from(state.history);
     updatedHistory.removeWhere((item) => item.id == movie.id);
     updatedHistory.insert(0, movie);
 
-    emit(
-      ProfileState(
-        name: state.name,
-        phone: state.phone,
-        avatarIndex: state.avatarIndex,
-        tabIndex: state.tabIndex,
-        watchList: state.watchList,
-        history: updatedHistory,
-      ),
-    );
+    emit(state.copyWith(history: updatedHistory));
   }
 }
