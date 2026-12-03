@@ -35,7 +35,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       await prefs.setBool('isOnboardingSeen', true);
 
       if (!mounted) return;
-     Navigator.pushNamed(context,AppRoutes.homeRouteName);
+      Navigator.pushNamed(context, AppRoutes.loginRouteName);
     } else {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
